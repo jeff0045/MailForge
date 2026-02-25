@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.env
+ecosystem.config.cjs
+ecosystem.config.js
+cookies.txt
+server.backup/

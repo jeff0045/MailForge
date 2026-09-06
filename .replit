@@ -1,0 +1,75 @@
+modules = ["nodejs-20", "web", "python-3.11", "postgresql-16"]
+run = "npm run dev"
+hidden = [".config", ".git", "generated-icon.png", "node_modules", "dist"]
+
+[nix]
+channel = "stable-24_05"
+packages = ["unzip", "dnsutils"]
+
+[deployment]
+deploymentTarget = "gce"
+build = ["npm", "run", "build"]
+run = ["npm", "run", "start"]
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[env]
+PORT = "5000"
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Deep Audit"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Start application"
+
+[[workflows.workflow]]
+name = "Deep Audit"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "mkdir -p /tmp/audit_run && python3 -u .local/run_full_audit.py 2>&1 | tee -a /tmp/audit_run/log.txt"
+
+[[workflows.workflow]]
+name = "Start application"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run dev"
+waitForPort = 5000
+
+[workflows.workflow.metadata]
+outputType = "webview"
+
+[agent]
+integrations = ["javascript_database:1.0.0"]
+
+[userenv]
+
+[userenv.shared]
+CLOUDFLARE_ZONE_ID = "2c5d55ac81301bf4b0c6e78ff312f9e4"
+BRAIN_URL = "http://142.44.211.13:5001"
+MAILFORGE_GITHUB_REPO = "jeff0045/MailForge"
+GOOGLE_REDIRECT_URI = "https://a1041afc-8cde-441f-9ad4-a3e97a369649-00-9x9vuikoohgf.worf.replit.dev:5000/auth/google/callback"
+
+[userenv.development]
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 20000

@@ -1,0 +1,32 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+.cache/
+.upm/
+server/public/
+vite.config.ts.*
+*.tar.gz
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+cookies.txt
+*.pem
+*.key
+
+# Private uploads, exports, and generated audit evidence
+attached_assets/
+audit-deliverables/
+email-audit/
+reports/
+.local/
+.agents/
+*.csv
+*.xlsx
+*.xls
+*.dump
+*.backup
+
+# OS/editor files
+.DS_Store

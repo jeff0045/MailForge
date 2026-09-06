@@ -1,0 +1,11 @@
+/var/log/mailforge-disk-guard.log {
+    su root adm
+    weekly
+    size 10M
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 root adm
+}

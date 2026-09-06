@@ -1033,24 +1033,31 @@ export class DatabaseStorage implements IStorage {
   async getDomainHealthScores(): Promise<DomainHealthScore[]> {
     const allDomains = await db.select().from(sendingDomains);
     const healthScores: DomainHealthScore[] = [];
-    
+
     for (const domain of allDomains) {
-      // Get event counts for this domain
-      const [sentResult, deliveredResult, bouncedResult, complainedResult] = await Promise.all([
-        db.select({ count: sql<number>`count(*)` }).from(events)
-          .where(and(eq(events.sendingDomainId, domain.id), eq(events.eventType, "sent"))),
-        db.select({ count: sql<number>`count(*)` }).from(events)
-          .where(and(eq(events.sendingDomainId, domain.id), eq(events.eventType, "delivered"))),
-        db.select({ count: sql<number>`count(*)` }).from(events)
-          .where(and(eq(events.sendingDomainId, domain.id), eq(events.eventType, "bounced"))),
-        db.select({ count: sql<number>`count(*)` }).from(events)
-          .where(and(eq(events.sendingDomainId, domain.id), eq(events.eventType, "complained"))),
-      ]);
-      
-      const sent = Number(sentResult[0]?.count) || 0;
-      const delivered = Number(deliveredResult[0]?.count) || 0;
-      const bounced = Number(bouncedResult[0]?.count) || 0;
-      const complained = Number(complainedResult[0]?.count) || 0;
+      // One grouped query per domain keeps every statement on a narrow
+      // (sending_domain_id, event_type) index range. A single global aggregate
+      // still crossed the production 60s statement timeout while the original
+      // four queries per domain multiplied round-trips and heap scans.
+      const eventCounts = await db
+        .select({
+          eventType: events.eventType,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(events)
+        .where(and(
+          eq(events.sendingDomainId, domain.id),
+          inArray(events.eventType, ["sent", "delivered", "bounced", "complained"]),
+        ))
+        .groupBy(events.eventType);
+      const domainCounts: Record<string, number> = {};
+      for (const row of eventCounts) {
+        domainCounts[row.eventType] = Number(row.count) || 0;
+      }
+      const sent = domainCounts.sent ?? 0;
+      const delivered = domainCounts.delivered ?? 0;
+      const bounced = domainCounts.bounced ?? 0;
+      const complained = domainCounts.complained ?? 0;
       
       const deliveryRate = sent > 0 ? (delivered / sent) * 100 : 100;
       const bounceRate = sent > 0 ? (bounced / sent) * 100 : 0;

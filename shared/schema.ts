@@ -1015,6 +1015,7 @@ export const events = pgTable("events", {
   idxEventsSendQueueId: index("idx_events_send_queue_id").on(t.sendQueueId), // delivery-rate LEFT JOINs on send_queue_id
   idxEventsContactType: index("idx_events_contact_type").on(t.contactId, t.eventType), // per-contact engagement lookups
   idxEventsCampaignType: index("idx_events_campaign_type").on(t.campaignId, t.eventType), // campaign analytics rollups
+  idxEventsSendingDomainType: index("idx_events_sending_domain_type").on(t.sendingDomainId, t.eventType), // domain health grouped counts
   idxEventsTimestamp: index("idx_events_timestamp").on(t.timestamp), // time-window dashboard queries
 }));
 

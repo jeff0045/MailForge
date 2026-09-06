@@ -13,13 +13,10 @@ import { randomBytes } from "crypto";
 // distinguish test rows by a unique marker in meta.
 const TEST_TYPE = "opened";
 const MARKER = `inbox_test_${randomBytes(8).toString("hex")}`;
+const STARTED_AT = new Date();
 const N = 25;
 
 async function main() {
-  // Cleanup safety: delete by marker (not event_type, which is shared)
-  await pool.query(`DELETE FROM events WHERE meta->>'marker' = $1`, [MARKER]);
-  await pool.query(`DELETE FROM event_inbox WHERE meta->>'marker' = $1`, [MARKER]);
-
   for (let i = 0; i < N; i++) {
     await pool.query(`
       INSERT INTO event_inbox (event_type, provider, meta)
@@ -34,12 +31,17 @@ async function main() {
   await procMod.stopEventInboxProcessor();
 
   const inboxRows = await pool.query(
-    `SELECT status, COUNT(*)::int AS n FROM event_inbox WHERE meta->>'marker' = $1 GROUP BY status`,
-    [MARKER],
+    `SELECT status, COUNT(*)::int AS n
+       FROM event_inbox
+      WHERE received_at >= $2 AND meta->>'marker' = $1
+      GROUP BY status`,
+    [MARKER, STARTED_AT],
   );
   const eventsRow = await pool.query(
-    `SELECT COUNT(*)::int AS n FROM events WHERE meta->>'marker' = $1`,
-    [MARKER],
+    `SELECT COUNT(*)::int AS n
+       FROM events
+      WHERE event_type = $3 AND timestamp >= $2 AND meta->>'marker' = $1`,
+    [MARKER, STARTED_AT, TEST_TYPE],
   );
 
   let pass = true;
@@ -58,8 +60,15 @@ async function main() {
     console.log(`✓ event_inbox marked all ${N} rows as 'processed'`);
   }
 
-  await pool.query(`DELETE FROM events WHERE meta->>'marker' = $1`, [MARKER]);
-  await pool.query(`DELETE FROM event_inbox WHERE meta->>'marker' = $1`, [MARKER]);
+  await pool.query(
+    `DELETE FROM events
+      WHERE event_type = $3 AND timestamp >= $2 AND meta->>'marker' = $1`,
+    [MARKER, STARTED_AT, TEST_TYPE],
+  );
+  await pool.query(
+    `DELETE FROM event_inbox WHERE received_at >= $2 AND meta->>'marker' = $1`,
+    [MARKER, STARTED_AT],
+  );
 
   process.exit(pass ? 0 : 1);
 }

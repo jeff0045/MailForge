@@ -27,7 +27,12 @@ function assert(cond: unknown, msg: string): void {
 const src = readFileSync(join(process.cwd(), "server/services/auto-sender.ts"), "utf8");
 
 // Scope to the queueing routine where the old N+1 lived.
-const region = src.slice(src.indexOf("const activeContacts"), src.indexOf("const pendingItems"));
+const regionStart = src.indexOf("const eligibleContacts");
+const regionEnd = src.indexOf("const pendingItems", regionStart);
+assert(regionStart > -1 && regionEnd > regionStart, "queueing routine source anchors found");
+const region = regionStart > -1 && regionEnd > regionStart
+  ? src.slice(regionStart, regionEnd)
+  : "";
 
 console.log("[A] no per-contact suppression / dedup calls in the queue loop");
 assert(!/getSuppression\(/.test(region), "no per-contact getSuppression() in queue loop");
@@ -53,7 +58,7 @@ assert(
 
 console.log("[C] batch loads precede the contact loop");
 const supIdx = region.indexOf("getSuppressedEmails(");
-const loopIdx = region.indexOf("for (const contact of activeContacts)");
+const loopIdx = region.indexOf("for (const contact of eligibleContacts)");
 assert(supIdx > -1 && loopIdx > -1 && supIdx < loopIdx, "batch loads happen before the contact loop");
 
 if (failed > 0) {

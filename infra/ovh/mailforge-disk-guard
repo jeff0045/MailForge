@@ -1,0 +1,60 @@
+#!/bin/sh
+set -eu
+
+warn=${DISK_WARN_PERCENT:-85}
+critical=${DISK_CRITICAL_PERCENT:-92}
+mounts=${DISK_GUARD_MOUNTS:-"/ /var/lib/postgresql"}
+state_dir=/var/lib/mailforge-disk-guard
+log=/var/log/mailforge-disk-guard.log
+rc=0
+
+case "$warn:$critical" in
+  *[!0-9:]*|:*) echo "invalid disk thresholds" >&2; exit 2 ;;
+esac
+[ "$warn" -lt "$critical" ] || {
+  echo "warning threshold must be below critical threshold" >&2
+  exit 2
+}
+
+if [ -n "${DISK_USAGE_PERCENT_OVERRIDE:-}" ] &&
+   [ "${DISK_GUARD_TEST_MODE:-}" != "1" ]; then
+  echo "usage override requires DISK_GUARD_TEST_MODE=1" >&2
+  exit 2
+fi
+
+mkdir -p "$state_dir"
+
+for mount in $mounts; do
+  key=$(printf '%s' "$mount" | sed 's#^/$#root#; s#^/##; s#/#-#g')
+  state="$state_dir/${key}.state"
+
+  if ! mountpoint -q "$mount"; then
+    level=critical
+    usage=unmounted
+    avail=0
+    rc=1
+  else
+    measured=$(df -P "$mount" | awk 'NR==2 {gsub(/%/,"",$5); print $5}')
+    usage=${DISK_USAGE_PERCENT_OVERRIDE:-$measured}
+    avail=$(df -hP "$mount" | awk 'NR==2 {print $4}')
+    level=ok
+    [ "$usage" -ge "$warn" ] && level=warning
+    if [ "$usage" -ge "$critical" ]; then
+      level=critical
+      rc=1
+    fi
+  fi
+
+  previous=$(cat "$state" 2>/dev/null || echo unknown)
+  printf '%s\n' "$level" >"$state"
+
+  if [ "$level" != ok ] || [ "$previous" != "$level" ]; then
+    message="OVH_DISK_${level}: mount=${mount} usage=${usage}% available=${avail} thresholds=${warn}/${critical} host=$(hostname)"
+    printf '%s %s\n' "$(date -u +%FT%TZ)" "$message" >>"$log"
+    priority=warning
+    [ "$level" = critical ] && priority=crit
+    logger -p "user.${priority}" -t mailforge-disk-guard -- "$message"
+  fi
+done
+
+exit "$rc"

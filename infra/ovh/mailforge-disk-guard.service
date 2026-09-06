@@ -1,0 +1,7 @@
+[Unit]
+Description=MailForge disk usage alarm
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mailforge-disk-guard
